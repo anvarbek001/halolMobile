@@ -1,15 +1,20 @@
 import { API_URL } from "@/constants/api";
+import ProductContext from "@/context/ProductContext";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import {
   ActivityIndicator,
+  Dimensions,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+
+const { width } = Dimensions.get("window");
 
 const C = {
   green: "#20d05b",
@@ -23,12 +28,15 @@ const C = {
   border: "#d4e6d9",
 };
 
+// Sizning JSON strukturangizga moslashtirilgan Tip
 type ProductResult = {
-  halol: boolean;
-  name?: string;
-  brand?: string;
-  rating?: string;
-  certificate?: string;
+  success: boolean;
+  party_name?: string;
+  brand_logo?: string;
+  rating?: string | number;
+  image?: string;
+  description?: string;
+  price?: number;
   message?: string;
   error?: string;
 };
@@ -38,7 +46,7 @@ export default function ScannerScreen() {
   const [scanned, setScanned] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ProductResult | null>(null);
-  const [qrData, setQrData] = useState("");
+  const { addProduct } = useContext(ProductContext);
 
   if (!permission) return <View />;
 
@@ -60,21 +68,31 @@ export default function ScannerScreen() {
   const handleScan = async ({ data }: { data: string }) => {
     if (scanned || loading) return;
     setScanned(true);
-    setQrData(data);
     setLoading(true);
 
     try {
-      // ✅ QR dan kelgan data ni backendga yuborish
       const res = await fetch(`${API_URL}/api/products/check`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ qr_data: data }),
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ qrcode: data }),
       });
 
       const json = await res.json();
+
+      if (json.success) {
+        addProduct(json);
+      }
+
       setResult(json);
     } catch (e) {
-      setResult({ halol: false, error: "Server bilan bog'lanib bo'lmadi" });
+      setResult({
+        success: false,
+        error:
+          "Server bilan bog'lanishda xatolik yuz berdi. Internetni tekshiring.",
+      });
     } finally {
       setLoading(false);
     }
@@ -83,118 +101,138 @@ export default function ScannerScreen() {
   const reset = () => {
     setScanned(false);
     setResult(null);
-    setQrData("");
   };
 
   return (
     <View style={styles.container}>
-      {/* Kamera */}
-      {!result && (
-        <CameraView
-          style={styles.camera}
-          facing="back"
-          onBarcodeScanned={scanned ? undefined : handleScan}
-          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-        />
-      )}
-
-      {/* Overlay */}
+      {/* 1. Kamera ko'rinishi */}
       {!result && !loading && (
-        <View style={styles.overlay}>
-          <View style={styles.topDim} />
-          <View style={styles.middle}>
-            <View style={styles.sideDim} />
-            <View style={styles.scanBox}>
-              <View style={[styles.corner, styles.tl]} />
-              <View style={[styles.corner, styles.tr]} />
-              <View style={[styles.corner, styles.bl]} />
-              <View style={[styles.corner, styles.br]} />
+        <>
+          <CameraView
+            style={styles.camera}
+            facing="back"
+            onBarcodeScanned={scanned ? undefined : handleScan}
+            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+          />
+          <View style={styles.overlay}>
+            <View style={styles.topDim} />
+            <View style={styles.middle}>
+              <View style={styles.sideDim} />
+              <View style={styles.scanBox}>
+                <View style={[styles.corner, styles.tl]} />
+                <View style={[styles.corner, styles.tr]} />
+                <View style={[styles.corner, styles.bl]} />
+                <View style={[styles.corner, styles.br]} />
+              </View>
+              <View style={styles.sideDim} />
             </View>
-            <View style={styles.sideDim} />
+            <View style={styles.bottomDim}>
+              <Text style={styles.hint}>📦 Mahsulot QR kodini skanerlang</Text>
+            </View>
           </View>
-          <View style={styles.bottomDim}>
-            <Text style={styles.hint}>📦 Mahsulot QR kodini skanerlang</Text>
-          </View>
-        </View>
+        </>
       )}
 
-      {/* Loading */}
+      {/* 2. Yuklanish holati */}
       {loading && (
         <View style={styles.loadingScreen}>
           <ActivityIndicator color={C.green} size="large" />
-          <Text style={styles.loadingText}>Mahsulot tekshirilmoqda...</Text>
-          <Text style={styles.loadingQr} numberOfLines={1}>
-            {qrData}
-          </Text>
+          <Text style={styles.loadingText}>Ma'lumotlar olinmoqda...</Text>
         </View>
       )}
 
-      {/* Natija */}
+      {/* 3. Natija ekrani */}
       {result && !loading && (
         <ScrollView
           style={styles.resultScreen}
-          contentContainerStyle={{ padding: 24 }}
+          contentContainerStyle={{ paddingBottom: 40 }}
         >
-          {/* Halol / Harom badge */}
-          <View
-            style={[
-              styles.badge,
-              result.halol ? styles.badgeHalol : styles.badgeHarom,
-            ]}
-          >
-            <Text style={styles.badgeEmoji}>
-              {result.halol ? "✅" : "❌"}
-            </Text>
-            <Text style={styles.badgeText}>
-              {result.halol ? "HALOL" : "TASDIQLANMAGAN"}
-            </Text>
-          </View>
-
-          {/* Ma'lumotlar */}
-          {result.error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{result.error}</Text>
-            </View>
-          ) : (
-            <View style={styles.infoCard}>
-              {result.name && (
-                <Row label="Mahsulot" value={result.name} />
-              )}
-              {result.brand && (
-                <Row label="Brend" value={result.brand} />
-              )}
-              {result.rating && (
-                <Row label="Reyting" value={`⭐ ${result.rating}`} />
-              )}
-              {result.certificate && (
-                <Row label="Sertifikat" value={result.certificate} />
-              )}
-              {result.message && (
-                <Text style={styles.message}>{result.message}</Text>
-              )}
-            </View>
+          {/* Asosiy rasm */}
+          {result.image && (
+            <Image
+              source={{ uri: result.image }}
+              style={styles.productImage}
+              resizeMode="cover"
+            />
           )}
 
-          {/* Tugmalar */}
-          <TouchableOpacity style={styles.btn} onPress={reset}>
-            <Text style={styles.btnText}>🔍 Qayta skanerlash</Text>
-          </TouchableOpacity>
+          <View style={{ padding: 20 }}>
+            {/* Brend va Reyting */}
+            <View style={styles.brandHeader}>
+              {result.brand_logo && (
+                <Image
+                  source={{ uri: result.brand_logo }}
+                  style={styles.logoCircle}
+                />
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.brandTitle}>
+                  {result.party_name || "Noma'lum mahsulot"}
+                </Text>
+                <Text style={styles.ratingText}>
+                  ⭐ {result.rating || 0} Reyting
+                </Text>
+              </View>
+            </View>
 
-          <TouchableOpacity
-            style={[styles.btn, styles.btnOutline]}
-            onPress={() => router.back()}
-          >
-            <Text style={[styles.btnText, { color: C.green }]}>
-              Orqaga qaytish
-            </Text>
-          </TouchableOpacity>
+            {/* Muvaffaqiyat holati */}
+            <View
+              style={[
+                styles.badge,
+                result.success ? styles.badgeSuccess : styles.badgeError,
+              ]}
+            >
+              <Text style={styles.badgeText}>
+                {result.success
+                  ? "✅ Ma'lumot topildi"
+                  : "❌ Topilmadi yoki xato"}
+              </Text>
+            </View>
+
+            {/* Ma'lumotlar jadvali */}
+            <View style={styles.infoCard}>
+              {result.price && (
+                <Row
+                  label="Narxi"
+                  value={`${result.price.toLocaleString()} so'm`}
+                />
+              )}
+              {result.description && (
+                <View style={styles.descBox}>
+                  <Text style={styles.rowLabel}>Tavsif:</Text>
+                  <Text style={styles.descriptionText}>
+                    {result.description}
+                  </Text>
+                </View>
+              )}
+              {(result.message || result.error) && (
+                <Text style={styles.errorMessage}>
+                  {result.message || result.error}
+                </Text>
+              )}
+            </View>
+
+            {/* Tugmalar */}
+            <TouchableOpacity style={styles.btn} onPress={reset}>
+              <Text style={styles.btnText}>🔍 Qayta skanerlash</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.btn, styles.btnOutline]}
+              onPress={() => router.back()}
+            >
+              <Text style={[styles.btnText, { color: C.green }]}>
+                Orqaga qaytish
+              </Text>
+            </TouchableOpacity>
+          </View>
         </ScrollView>
       )}
     </View>
   );
 }
 
-// Kichik Row komponenti
+// Yordamchi komponent
 const Row = ({ label, value }: { label: string; value: string }) => (
   <View style={styles.row}>
     <Text style={styles.rowLabel}>{label}</Text>
@@ -202,25 +240,19 @@ const Row = ({ label, value }: { label: string; value: string }) => (
   </View>
 );
 
-const BOX = 250;
+const BOX = 260;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.dark },
   camera: { flex: 1 },
-
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 32,
     backgroundColor: C.bg,
-    gap: 12,
   },
-  permEmoji: { fontSize: 48 },
-  permText: { fontSize: 18, fontWeight: "700", color: C.dark },
-  permSub: { fontSize: 14, color: C.gray, textAlign: "center" },
 
-  // Overlay
   overlay: { ...StyleSheet.absoluteFillObject },
   topDim: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)" },
   middle: { flexDirection: "row", height: BOX },
@@ -229,92 +261,142 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.6)",
     alignItems: "center",
-    paddingTop: 24,
+    paddingTop: 20,
   },
-  hint: { color: C.white, fontSize: 15, fontWeight: "600" },
-
-  scanBox: { width: BOX, height: BOX },
+  scanBox: { width: BOX, height: BOX, position: "relative" },
   corner: {
     position: "absolute",
-    width: 32,
-    height: 32,
+    width: 30,
+    height: 30,
     borderColor: C.green,
     borderWidth: 4,
   },
-  tl: { top: 0, left: 0, borderRightWidth: 0, borderBottomWidth: 0, borderTopLeftRadius: 8 },
-  tr: { top: 0, right: 0, borderLeftWidth: 0, borderBottomWidth: 0, borderTopRightRadius: 8 },
-  bl: { bottom: 0, left: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomLeftRadius: 8 },
-  br: { bottom: 0, right: 0, borderLeftWidth: 0, borderTopWidth: 0, borderBottomRightRadius: 8 },
-
-  // Loading
-  loadingScreen: {
-    flex: 1,
-    backgroundColor: C.bg,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 16,
-    padding: 32,
+  tl: {
+    top: 0,
+    left: 0,
+    borderRightWidth: 0,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 12,
   },
-  loadingText: { fontSize: 16, fontWeight: "700", color: C.dark },
-  loadingQr: { fontSize: 12, color: C.gray, maxWidth: 280 },
+  tr: {
+    top: 0,
+    right: 0,
+    borderLeftWidth: 0,
+    borderBottomWidth: 0,
+    borderTopRightRadius: 12,
+  },
+  bl: {
+    bottom: 0,
+    left: 0,
+    borderRightWidth: 0,
+    borderTopWidth: 0,
+    borderBottomLeftRadius: 12,
+  },
+  br: {
+    bottom: 0,
+    right: 0,
+    borderLeftWidth: 0,
+    borderTopWidth: 0,
+    borderBottomRightRadius: 12,
+  },
+  hint: { color: C.white, fontSize: 14, fontWeight: "600" },
 
-  // Natija
+  // Result UI
   resultScreen: { flex: 1, backgroundColor: C.bg },
-
-  badge: {
-    borderRadius: 20,
-    padding: 24,
+  productImage: { width: "100%", height: 280, backgroundColor: "#ddd" },
+  brandHeader: {
+    flexDirection: "row",
     alignItems: "center",
     marginBottom: 20,
-    gap: 8,
+    gap: 15,
   },
-  badgeHalol: { backgroundColor: C.greenLight, borderWidth: 1, borderColor: C.border },
-  badgeHarom: { backgroundColor: "#fff5f5", borderWidth: 1, borderColor: "#fecaca" },
-  badgeEmoji: { fontSize: 48 },
-  badgeText: { fontSize: 22, fontWeight: "800", color: C.dark },
+  logoCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: C.white,
+  },
+  brandTitle: { fontSize: 22, fontWeight: "800", color: C.dark },
+  ratingText: { fontSize: 14, color: C.gray, fontWeight: "600" },
+
+  badge: {
+    padding: 15,
+    borderRadius: 12,
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  badgeSuccess: {
+    backgroundColor: C.greenLight,
+    borderWidth: 1,
+    borderColor: C.green,
+  },
+  badgeError: {
+    backgroundColor: "#fff5f5",
+    borderWidth: 1,
+    borderColor: C.red,
+  },
+  badgeText: { fontSize: 18, fontWeight: "700", color: C.dark },
 
   infoCard: {
     backgroundColor: C.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 20,
-    borderWidth: 1,
-    borderColor: C.border,
-    gap: 12,
+    elevation: 2,
   },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 4,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: C.border,
+    borderBottomColor: "#f0f0f0",
   },
-  rowLabel: { fontSize: 13, color: C.gray, fontWeight: "600" },
-  rowValue: { fontSize: 14, color: C.dark, fontWeight: "700", maxWidth: "60%" },
-  message: { fontSize: 14, color: C.gray, lineHeight: 20 },
+  rowLabel: { fontSize: 14, color: C.gray, fontWeight: "600" },
+  rowValue: { fontSize: 15, color: C.dark, fontWeight: "700" },
 
-  errorBox: {
-    backgroundColor: "#fff5f5",
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: "#fecaca",
+  descBox: { marginTop: 15 },
+  descriptionText: {
+    fontSize: 14,
+    color: C.gray,
+    lineHeight: 22,
+    marginTop: 5,
+    textAlign: "left",
   },
-  errorText: { color: C.red, fontSize: 14, fontWeight: "600" },
+  errorMessage: {
+    color: C.red,
+    marginTop: 10,
+    textAlign: "center",
+    fontWeight: "600",
+  },
+
+  loadingScreen: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: C.bg,
+  },
+  loadingText: {
+    marginTop: 15,
+    fontSize: 16,
+    color: C.dark,
+    fontWeight: "600",
+  },
 
   btn: {
     backgroundColor: C.green,
-    borderRadius: 14,
+    borderRadius: 15,
     paddingVertical: 16,
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 30,
   },
   btnOutline: {
-    backgroundColor: C.white,
+    backgroundColor: "transparent",
     borderWidth: 2,
     borderColor: C.green,
   },
-  btnText: { color: C.white, fontWeight: "700", fontSize: 15 },
+  btnText: { color: C.white, fontWeight: "700", fontSize: 16 },
+  permEmoji: { fontSize: 50, marginBottom: 10 },
+  permText: { fontSize: 20, fontWeight: "bold" },
+  permSub: { textAlign: "center", color: "gray", marginBottom: 20 },
 });

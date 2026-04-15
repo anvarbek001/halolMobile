@@ -166,7 +166,7 @@ export default function HomeScreen() {
             <View style={styles.heroBanner}>
               <View style={styles.heroTextBlock}>
                 <Text style={styles.heroTag}>🌿 Sertifikatlangan</Text>
-                <Text style={styles.heroTitle}>Halol{"\n"}Mahsulotlar</Text>
+                <Text style={styles.heroTitle}>Ishonchli{"\n"}Mahsulotlar</Text>
                 <Text style={styles.heroSub}>
                   Ishonchli brendlar, tasdiqlanangan sifat
                 </Text>
@@ -340,7 +340,9 @@ export default function HomeScreen() {
                     {/* <Text style={styles.featuredCat}>{brand.category}</Text> */}
                     <View style={styles.featuredFooter}>
                       <View style={styles.halalDot} />
-                      <Text style={styles.halalLabel}>Halol sertifikat</Text>
+                      <Text style={styles.halalLabel}>
+                        Ishonchli sertifikat
+                      </Text>
                     </View>
                   </View>
                 </TouchableOpacity>

@@ -4,7 +4,7 @@
     "slug": "HalolMobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/halol_icon.jpg",
+    "icon": "./assets/images/halol_logo.jpg",
     "scheme": "halolmobile",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
